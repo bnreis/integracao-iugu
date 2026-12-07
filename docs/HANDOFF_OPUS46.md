@@ -6,6 +6,21 @@
 
 ---
 
+## 🆕 07/12/2026 — `E0008` da Sefin (relógio) + Fipecqvida no painel — correção PRONTA, deploy pendente
+
+Detalhes: `docs/incidente_e0008_dhemi_sefin_2026-12.md`.
+
+- **Fipecqvida "não gera nota":** não é defeito. O "Gerar NFS-e" da tela Empresas usa a última fatura **paga**
+  (novembro, já com a NFS-e nº 6) e o guardrail bloqueou. Dezembro: tela Faturas → "Gerar NFS-e (manual)" ou
+  aguardar o pagamento.
+- **`E0008`:** Sefin recusou as DPS 8 (Star Corretora, R$ 530) e 9 (ABRIG, R$ 580) porque o `dhEmi` estava 1 s à
+  frente do relógio dela. Correção: `dhEmi` recua 60 s (`e43aa13`). Sem nota emitida; números reservados.
+- **Homologação mudou de novo:** `GET /dps` só aceita os 42 dígitos (`ddfa72b`; a produção aceita os dois) e o
+  leiaute novo exige `indDest` antes de `serv` (`02bf360`). Caso A passou em 07/12 (NFS-e de teste nº 7).
+- **Falta:** push + `git pull` + restart da MegaTeam (com OK do Bruno) e, depois, reemitir Star e ABRIG pelo painel.
+
+---
+
 ## 🆕 12/11/2026 — Emissão pela API da Sefin Nacional NO AR na MegaTeam (ADR-0008) — resolve o L120
 
 **Por quê:** desde 01/11/2026 a ISSnet (ABRASF 2.04) recusa RPS de optante do Simples Nacional com
