@@ -1663,7 +1663,9 @@ async def _emitir_nacional(
     corpo: dict[str, Any] = {}
     enviou = False
     try:
-        status, corpo = await asyncio.to_thread(_sefin_request, "GET", f"/dps/{dps_id}")
+        # Só os 42 dígitos: a produção restrita já recusa o prefixo "DPS" (E2400); a
+        # produção aceita os dois formatos (conferido em 07/12/2026).
+        status, corpo = await asyncio.to_thread(_sefin_request, "GET", f"/dps/{dps_id[3:]}")
         if status == 200 and corpo.get("chaveAcesso"):
             chave = corpo["chaveAcesso"]
             if not ja_reservado:

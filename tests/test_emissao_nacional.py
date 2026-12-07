@@ -325,7 +325,7 @@ def teste_emissao() -> None:
         _check("201 -> sucesso com número e chave",
                r["sucesso"] and r["numero_nfse"] == "1" and r["chave_acesso"] == CHAVE)
         _check("codigo_verificacao = chave de acesso", r["codigo_verificacao"] == CHAVE)
-        _check("ordem: GET /dps/<id> e depois POST /nfse", c.chamadas == [("GET", "/dps/" + dps_id), ("POST", "/nfse")])
+        _check("ordem: GET /dps/<42 dígitos, sem o prefixo DPS> e depois POST /nfse", c.chamadas == [("GET", "/dps/" + dps_id[3:]), ("POST", "/nfse")])
         enviado = nfse_df._desempacotar_xml(c.corpos_post[0]["dpsXmlGZipB64"])
         _check("o que foi enviado já está no leiaute da Sefin (sem IM, com finNFSe)",
                "<IM>" not in enviado and "finNFSe" in enviado and dps_id in enviado)
@@ -378,7 +378,7 @@ def teste_emissao() -> None:
         r = c.emitir()
         _check("número novo que já existe na Sefin NÃO é adotado, mesmo com tomador e valor iguais",
                not r["sucesso"] and "contador" in r["mensagem_erro"] and CHAVE in r["mensagem_erro"]
-               and c.chamadas == [("GET", "/dps/" + c.ids_montados[0])]
+               and c.chamadas == [("GET", "/dps/" + c.ids_montados[0][3:])]
                and not (Path(t) / "nfse_INV_A.json").exists())
         _check("...e a reserva desse número é solta, para a próxima tentativa pegar o seguinte",
                "INV_A" not in c.pendentes_dps())
@@ -413,7 +413,7 @@ def teste_emissao() -> None:
         r = c.emitir()
         _check("consulta da DPS sem resposta clara (500) -> NÃO envia, reserva mantida",
                not r["sucesso"] and "Nada foi enviado" in r["mensagem_erro"]
-               and c.chamadas == [("GET", "/dps/" + c.ids_montados[0])] and "INV_A" in c.pendentes_dps())
+               and c.chamadas == [("GET", "/dps/" + c.ids_montados[0][3:])] and "INV_A" in c.pendentes_dps())
 
     with tempfile.TemporaryDirectory() as t:
         c = _Cenario(Path(t), [httpx.ConnectError("sem rede")])
