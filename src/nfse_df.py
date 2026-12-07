@@ -33,7 +33,7 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
 
@@ -2482,6 +2482,15 @@ def _ajustar_dps_para_sefin(
             # E0625: ME/EPP do Simples sem retenção não informa alíquota
             for el in trib_mun.findall(q("pAliq")):
                 trib_mun.remove(el)
+
+    # E0008: o relógio da Sefin anda alguns segundos atrás do nosso (NTP ok aqui) e ela
+    # recusa dhEmi "posterior ao processamento". Recua 60s, sem voltar para o dia anterior
+    # (dCompet não pode ficar depois da emissão).
+    dh_el = inf.find(q("dhEmi"))
+    dh = datetime.fromisoformat(dh_el.text)
+    dh_el.text = max(
+        dh - timedelta(seconds=60), dh.replace(hour=0, minute=0, second=0, microsecond=0)
+    ).isoformat(timespec="seconds")
 
     # Competência nunca pode ficar depois de hoje (mês corrente -> hoje)
     data_comp = _competencia_data(competencia)

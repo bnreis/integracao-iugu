@@ -106,6 +106,16 @@ def teste_ajuste_leiaute_producao() -> None:
            and _filhos(n, "cServ") == ["cTribNac", "cTribMun", "cNBS", "xDescServ"])
 
 
+def teste_dhemi_com_folga() -> None:
+    print("1c) _ajustar_dps_para_sefin — dhEmi com folga (E0008 em 04 e 05/12/2026):")
+    x = nfse_df._ajustar_dps_para_sefin(DPS_NOTA_CONTROL)
+    _check("dhEmi recua 60s (relógio da Sefin atrasado em relação ao nosso)",
+           _texto(x, "dhEmi") == "2026-11-12T14:16:52-03:00")
+    virada = DPS_NOTA_CONTROL.replace("2026-11-12T14:17:52-03:00", "2026-11-12T00:00:20-03:00")
+    _check("dhEmi não recua para o dia anterior (dCompet ficaria depois da emissão)",
+           _texto(nfse_df._ajustar_dps_para_sefin(virada), "dhEmi") == "2026-11-12T00:00:00-03:00")
+
+
 def teste_ajuste_leiaute() -> None:
     print("1) _ajustar_dps_para_sefin — leiaute da produção restrita (homologação) em 12/11/2026:")
     with patch.object(nfse_df.settings, "nfse_ambiente", "homologacao"):
@@ -518,6 +528,7 @@ def teste_email() -> None:
 if __name__ == "__main__":
     teste_ajuste_leiaute()
     teste_ajuste_leiaute_producao()
+    teste_dhemi_com_folga()
     teste_transporte()
     teste_nao_json()
     teste_emissao()
