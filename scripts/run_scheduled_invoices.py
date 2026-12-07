@@ -73,7 +73,9 @@ def main():
     print(f"Sucessos:                {len(lote.sucessos)}")
     print(f"Falhas:                  {len(lote.falhas)}")
     if lote.ignoradas:
-        print(f"Ignoradas (dry-run):     {len(lote.ignoradas)}")
+        print(f"Ignoradas:               {len(lote.ignoradas)}")
+        for motivo in lote.ignoradas:
+            print(f"   • {motivo}")
 
     if lote.sucessos:
         print("\n✅ Boletos criados:")

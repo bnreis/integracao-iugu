@@ -17,6 +17,8 @@ agendado via Windows Task Scheduler (ou cron na VPS).
 Regras:
 - Vencimento: 10 dias após a data de criação
 - Só processa empresas ATIVAS e com `valor_fatura > 0` e `dia_criacao_fatura > 0`
+- No máximo 1 boleto recorrente por cliente por mês: pula quem já tem fatura do mesmo
+  valor criada no mês (ex.: mensalidade antecipada à mão) — ver `_fatura_do_mes`
 - Idempotência: o caller pode passar `--data-referencia` para reprocessar
 - Erros individuais não interrompem o lote — cada empresa é tratada separadamente
 
@@ -363,6 +365,31 @@ def _enviar_nfse_por_email(emp: Empresa, nfse_result: dict) -> None:
 
 
 # ============================================================
+# 1 BOLETO RECORRENTE POR CLIENTE POR MÊS
+# ============================================================
+def _fatura_do_mes(emp: Empresa, data_ref: date, client: IuguClient) -> Optional[dict]:
+    """Fatura viva do MESMO cliente, com o MESMO valor da mensalidade, criada no mês de
+    `data_ref` — ex.: mensalidade antecipada à mão a pedido do cliente. None se não houver.
+
+    Compara o valor para uma fatura avulsa (outro serviço) não suprimir a mensalidade.
+    """
+    if not emp.customer_id:
+        return None  # cadastro legado sem vínculo: não há como filtrar com segurança
+    resp = client.list_invoices(
+        customer_id=emp.customer_id, created_at_from=data_ref.replace(day=1).isoformat()
+    )
+    mes = data_ref.isoformat()[:7]
+    for inv in resp.get("items") or []:
+        if (
+            inv.get("status") not in ("canceled", "expired")
+            and inv.get("total_cents") == emp.valor_cobranca_cents
+            and (inv.get("created_at_iso") or "")[:7] == mes
+        ):
+            return inv
+    return None
+
+
+# ============================================================
 # EXECUÇÃO DO LOTE DIÁRIO
 # ============================================================
 def executar_dia(
@@ -374,7 +401,7 @@ def executar_dia(
 
     Args:
         data_ref: data de referência (default: hoje)
-        dry_run: se True, lista o que seria feito mas não chama a API
+        dry_run: se True, lista o que seria feito e não cria nada (só consulta a Iugu)
     """
     data_ref = data_ref or date.today()
     lote = ResultadoLote(data_referencia=data_ref)
@@ -395,18 +422,48 @@ def executar_dia(
             f"multa={settings.fatura_multa_atraso_percentual}%, "
             f"juros_dia={'sim' if settings.fatura_juros_por_dia else 'não'}"
         )
-        for emp in elegiveis:
-            nf_flag = " + NFS-e na criação" if (emp.nf_na_criacao and emp.emitir_nf) else ""
-            logger.info(
-                f"  • {emp.razao_social} ({emp.cnpj}) — "
-                f"R$ {format_cents_to_br(emp.valor_fatura_cents)} — "
-                f"venc. {data_ref + timedelta(days=DIAS_VENCIMENTO)}{nf_flag}"
-            )
-            lote.ignoradas.append(f"{emp.cnpj} (dry-run)")
+        with IuguClient() as client:
+            for emp in elegiveis:
+                try:
+                    existente = _fatura_do_mes(emp, data_ref, client)
+                except IuguAPIError as exc:
+                    logger.error(f"  • {emp.razao_social}: consulta à Iugu falhou — {exc}")
+                    existente = None
+                if existente:
+                    logger.info(
+                        f"  • {emp.razao_social} ({emp.cnpj}) — PULADA: já tem a fatura "
+                        f"{existente.get('id')} neste mês"
+                    )
+                    lote.ignoradas.append(f"{emp.cnpj} (já tem fatura {existente.get('id')} no mês)")
+                    continue
+                nf_flag = " + NFS-e na criação" if (emp.nf_na_criacao and emp.emitir_nf) else ""
+                logger.info(
+                    f"  • {emp.razao_social} ({emp.cnpj}) — "
+                    f"R$ {format_cents_to_br(emp.valor_fatura_cents)} — "
+                    f"venc. {data_ref + timedelta(days=DIAS_VENCIMENTO)}{nf_flag}"
+                )
+                lote.ignoradas.append(f"{emp.cnpj} (dry-run)")
         return lote
 
     with IuguClient() as client:
         for emp in elegiveis:
+            try:
+                existente = _fatura_do_mes(emp, data_ref, client)
+            except IuguAPIError as exc:
+                # Sem conseguir conferir, não cria às cegas (duplicaria a cobrança).
+                logger.error(f"❌ {emp.razao_social}: não deu para conferir faturas do mês — {exc}")
+                lote.falhas.append(ResultadoEmpresa(
+                    cnpj=emp.cnpj, razao_social=emp.razao_social, sucesso=False,
+                    erro=f"não foi possível conferir se já existe fatura no mês; boleto NÃO criado: {exc}",
+                ))
+                continue
+            if existente:
+                logger.warning(
+                    f"⏭️ {emp.razao_social} ({emp.cnpj}) já tem a fatura {existente.get('id')} "
+                    f"neste mês (mesmo valor) — boleto recorrente NÃO criado"
+                )
+                lote.ignoradas.append(f"{emp.cnpj} (já tem fatura {existente.get('id')} no mês)")
+                continue
             resultado = criar_boleto_para_empresa(emp, data_ref, client=client)
             if resultado.sucesso:
                 lote.sucessos.append(resultado)
