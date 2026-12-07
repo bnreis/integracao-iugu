@@ -2453,7 +2453,8 @@ def _ajustar_dps_para_sefin(
         inf.remove(ibs)
     # A produção restrita roda um XSD mais novo (PRODREST v1.01-20261020) que a produção
     # (v1.01-20260209): só nele finNFSe fica em infDPS e cNBS vem antes de xDescServ.
-    # A produção recusou finNFSe com E1235 em 12/11/2026.
+    # A produção recusou finNFSe com E1235 em 12/11/2026. Em 07/12/2026 a produção
+    # restrita passou a exigir também indDest antes de serv (0 = destinatário é o tomador).
     leiaute_novo = settings.nfse_sefin_leiaute_novo
     if leiaute_novo is None:
         leiaute_novo = settings.nfse_ambiente != "producao"
@@ -2461,6 +2462,9 @@ def _ajustar_dps_para_sefin(
         fin = etree.Element(q("finNFSe"))
         fin.text = "0"
         inf.find(q("tpEmit")).addnext(fin)
+        ind = etree.Element(q("indDest"))
+        ind.text = "0"
+        inf.find(q("serv")).addprevious(ind)
 
     # E0120 / E0121: emitente = prestador no DF -> sem IM e sem xNome do prestador
     prest = inf.find(q("prest"))

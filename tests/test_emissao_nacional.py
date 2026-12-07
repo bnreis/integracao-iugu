@@ -120,9 +120,10 @@ def teste_ajuste_leiaute() -> None:
     print("1) _ajustar_dps_para_sefin — leiaute da produção restrita (homologação) em 12/11/2026:")
     with patch.object(nfse_df.settings, "nfse_ambiente", "homologacao"):
         x = nfse_df._ajustar_dps_para_sefin(DPS_NOTA_CONTROL)
-    _check("infDPS na ordem aceita (finNFSe após tpEmit, sem IBSCBS)", _filhos(x, "infDPS") == [
+    _check("infDPS na ordem aceita (finNFSe após tpEmit, indDest antes de serv, sem IBSCBS)", _filhos(x, "infDPS") == [
         "tpAmb", "dhEmi", "verAplic", "serie", "nDPS", "dCompet", "tpEmit",
-        "finNFSe", "cLocEmi", "prest", "toma", "serv", "valores"])
+        "finNFSe", "cLocEmi", "prest", "toma", "indDest", "serv", "valores"])
+    _check("indDest = 0 (destinatário é o próprio tomador)", _texto(x, "indDest") == "0")
     _check("finNFSe = 0", _texto(x, "finNFSe") == "0")
     _check("prest sem IM e sem xNome", _filhos(x, "prest") == ["CNPJ", "regTrib"])
     _check("nome do tomador preservado", _filhos(x, "toma") == ["CNPJ", "xNome", "end"])
