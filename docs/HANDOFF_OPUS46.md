@@ -6,7 +6,7 @@
 
 ---
 
-## 🆕 07/12/2026 — `E0008` da Sefin (relógio) + Fipecqvida no painel — correção PRONTA, deploy pendente
+## 🆕 07/12/2026 — `E0008` da Sefin (relógio) NO AR + Fipecqvida no painel + robô de boletos (1 por cliente/mês)
 
 Detalhes: `docs/incidente_e0008_dhemi_sefin_2026-12.md`.
 
@@ -17,7 +17,11 @@ Detalhes: `docs/incidente_e0008_dhemi_sefin_2026-12.md`.
   frente do relógio dela. Correção: `dhEmi` recua 60 s (`e43aa13`). Sem nota emitida; números reservados.
 - **Homologação mudou de novo:** `GET /dps` só aceita os 42 dígitos (`ddfa72b`; a produção aceita os dois) e o
   leiaute novo exige `indDest` antes de `serv` (`02bf360`). Caso A passou em 07/12 (NFS-e de teste nº 7).
-- **Falta:** push + `git pull` + restart da MegaTeam (com OK do Bruno) e, depois, reemitir Star e ABRIG pelo painel.
+- **No ar** na MegaTeam desde 07/12 14:22 BRT (`0bbe13d`); validado em produção pela NFS-e nº 8 (Fipecqvida, dezembro).
+  **Falta:** o Bruno reemitir Star (DPS 8) e ABRIG (DPS 9) pelo painel.
+- **Robô de boletos:** fatura antecipada à mão fazia o cron criar um segundo boleto no dia programado (a nota não
+  duplicava). `_fatura_do_mes` em `src/scheduled_invoices.py` agora pula quem já tem fatura do mesmo cliente, mês e
+  valor. Pronto e simulado (15/12: Fipecqvida pulada); **deploy pendente do OK do Bruno — precisa subir antes de 15/12**.
 
 ---
 

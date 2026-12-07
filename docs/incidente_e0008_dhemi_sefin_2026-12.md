@@ -1,6 +1,7 @@
 # Incidente: `E0008` na Sefin Nacional (relógio) + "Gerar NFS-e" da tela Empresas bloqueado — 12/2026
 
-**Status:** correção pronta e provada em homologação (07/12/2026). Deploy na MegaTeam depende do OK do Bruno.
+**Status:** `E0008` corrigido e **no ar na MegaTeam** desde 07/12/2026 14:22 BRT, validado em produção (NFS-e nº 8,
+DPS 10, às 14:26, com `dhEmi` 60 s atrás). O ajuste do robô de boletos (seção 11) está pronto; deploy depende do OK do Bruno.
 **Instância:** MegaTeam (`iugu-webhook-megateam`). MegaSuporte não foi tocada.
 
 ## 1. Resumo
@@ -63,15 +64,14 @@ Testes: `tests/test_emissao_nacional.py` (`teste_dhemi_com_folga`, ordem do `GET
 
 - Homologação (cópia separada na VPS, `scripts/teste_api_nacional_homolog.py`, caso A), 07/12 14:19 BRT:
   `GET /dps/<42 dígitos>` → 404, `POST /nfse` → **201**, NFS-e de teste nº 7, com `dhEmi` 60 s atrás.
-- Produção: **pendente** (`git pull` + restart da MegaTeam, com OK do Bruno).
+- Produção: `git pull` + restart da MegaTeam em 07/12 14:22 BRT (`0bbe13d`). Às 14:26 o Bruno emitiu pelo painel a nota
+  de dezembro da Fipecqvida: DPS 10 → **NFS-e nº 8**, `dhEmi 14:25:24` para envio às 14:26:24 — a produção aceita a folga.
 
 ## 8. Pendências
 
 - Depois do deploy: reemitir pelo painel as faturas da Star Corretora (DPS 8) e da ABRIG (DPS 9).
   ABRIG: confirmar com o Bruno se a fatura `46261CE4…` é a de novembro que estava parada (R$ 580) ou a de dezembro.
-- Fipecqvida dezembro: tela **Faturas** → fatura nova → "Gerar NFS-e (manual)", ou aguardar o pagamento (emite sozinho).
-- **Não provado:** que a produção aceita a folga de 60 s (só a homologação aceitou). Risco baixo: a regra `E0008`
-  só proíbe data futura.
+- Fipecqvida dezembro: **feito** (NFS-e nº 8 em 07/12, fatura `1170E366…`).
 - Melhoria não feita: a tela Empresas mostrar o motivo devolvido pelo backend / deixar escolher a fatura
   (exige build e publicação do painel).
 
@@ -87,3 +87,30 @@ Testes: `tests/test_emissao_nacional.py` (`teste_dhemi_com_folga`, ordem do `GET
 
 - A homologação da Sefin anda na frente da produção: rodar o caso A de `teste_api_nacional_homolog.py` de tempos
   em tempos mostra o que a produção vai exigir depois (foi assim com `finNFSe`, e agora com `indDest` e o `GET /dps`).
+
+## 11. Desdobramento: boleto recorrente em duplicidade quando a fatura é antecipada à mão
+
+**Pergunta do Bruno (07/12):** a fatura de dezembro da Fipecqvida foi antecipada à mão (dia 07, a pedido do cliente).
+No dia programado (15) o sistema emite de novo?
+
+**Diagnóstico (simulação `run_scheduled_invoices.py --data 2026-12-15 --dry-run`, sem criar nada):**
+
+- **NFS-e:** não duplicava. O guardrail (Regra 2, 1 nota por CNPJ por mês) barra: "Já existe NFS-e para o CNPJ … no mês 2026-12 (nota nº 8)".
+- **Boleto:** **duplicava.** `executar_dia` só olhava o dia configurado (`dia_criacao_fatura`); não conferia se o cliente
+  já tinha fatura no mês. O cliente receberia um segundo boleto de dezembro (R$ 3.210,48).
+
+**Correção (`src/scheduled_invoices.py`, `_fatura_do_mes`):** antes de criar, o robô consulta a Iugu
+(`list_invoices` por `customer_id`, criadas desde o dia 1º). Pula a empresa se houver fatura **do mesmo cliente**,
+**criada no mesmo mês**, **com o mesmo valor da cobrança recorrente** e **não cancelada/expirada**. A empresa vai para
+`ignoradas` no JSON do lote, com o id da fatura existente.
+
+- Compara o valor de propósito: fatura avulsa de outro serviço no mês não suprime a mensalidade.
+- Se a consulta à Iugu falhar, o boleto **não** é criado e a empresa aparece em `falhas` (o cron sai com código 2).
+- O `--dry-run` passou a fazer a mesma consulta, então a simulação mostra quem seria pulado.
+- Não muda: `scripts/gerar_faturas_retroativas.py` (chama `criar_boleto_para_empresa` direto, de propósito).
+
+**Validação:** `tests/test_boleto_recorrente.py`; simulação numa cópia separada na VPS — 15/12: Fipecqvida PULADA
+(fatura `1170E366…`), PROCOR cobrada normalmente; 15/01/2027: as duas cobradas normalmente.
+
+**Limite conhecido:** se a fatura antecipada tiver valor diferente da mensalidade cadastrada (desconto, reajuste), o
+robô não a reconhece e cria o boleto do mês. Nesse caso, cancelar um dos dois na Iugu.
